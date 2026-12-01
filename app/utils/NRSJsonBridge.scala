@@ -44,6 +44,7 @@ object NRSJsonBridge {
 
   protected[utils] val objPathsToUppercase: List[JsPath] =
     List(
+      __ \ "success" \ "correspondence" \ "address",
       __ \ "success" \ "entities" \ "leadTrustee" \ "leadTrusteeIndividual",
       __ \ "success" \ "entities" \ "settlors" \ "deceased"
     )
@@ -52,7 +53,8 @@ object NRSJsonBridge {
     List(
       __ \ "firstName",
       __ \ "middleName",
-      __ \ "lastName"
+      __ \ "lastName",
+      __ \ "postCode"
     )
 
   private val objPersonNames: List[JsPath] =

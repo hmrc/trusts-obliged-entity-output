@@ -45,7 +45,7 @@ class NRSJsonBridgeSpec extends ConnectorSpecHelper with Logging {
     }
 
     "someJson.transformForNRS" must {
-      "correctly convert first, middle and lastName fields to uppercase" in {
+      "correctly convert firstName, middleName, lastName and postCode fields to uppercase" in {
 
         val uppercaseJson = hipJson.transformForNRS
 
@@ -63,6 +63,8 @@ class NRSJsonBridgeSpec extends ConnectorSpecHelper with Logging {
         assert(!uppercaseJson.toString.contains("lastname"))
         assert(uppercaseJson.toString.contains("TITLECASE"))
         assert(!uppercaseJson.toString.contains("Titlecase"))
+        assert(uppercaseJson.toString.contains("TF1 000"))
+        assert(!uppercaseJson.toString.contains("tf1 000"))
 
         assert(
           validate(NrsRequestMapper.toNrsRequest(uppercaseJson)).isRight
