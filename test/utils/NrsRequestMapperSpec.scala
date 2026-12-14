@@ -21,7 +21,7 @@ import org.scalatest.wordspec.AnyWordSpec
 import play.api.libs.json.JsObject
 import utils.JsonUtils.getJsonValueFromFile
 
-class NrsRequestMapperSpec extends AnyWordSpec with Matchers {
+class NrsRequestMapperSpec extends AnyWordSpec, Matchers {
 
   "NrsRequestMapper.toNrsRequest" must {
 

@@ -19,18 +19,18 @@ package utils
 import play.api.Logging
 import play.api.libs.json.{JsPath, JsValue, __}
 
-object NRSJsonBridge {
+object NRSJsonBridge extends Logging {
 
-  implicit class RichJsObject(in: JsValue) extends Logging {
+  extension (in: JsValue) {
 
     def transformForNRS: JsValue =
       JsonUppercase.uppercaseFieldsInArrayAtPath(
         JsonUppercase.uppercaseStringAtPath(
           in,
           objPersonNames*
-        )(logger),
+        )(using logger),
         allArrPersonNames*
-      )(logger)
+      )(using logger)
 
   }
 

@@ -16,23 +16,22 @@
 
 package connectors
 
-import java.util.UUID
-
 import config.AppConfig
 import config.Constants.{CONTENT_TYPE_JSON, CORRELATION_ID, ENVIRONMENT}
-import play.api.http.HeaderNames.*
-import javax.inject.Inject
 import models.{Identifier, TrustDataResponse}
 import play.api.Logging
 import play.api.http.HeaderNames
-import uk.gov.hmrc.http.{HeaderCarrier, StringContextOps}
+import play.api.http.HeaderNames.*
 import uk.gov.hmrc.http.client.HttpClientV2
+import uk.gov.hmrc.http.{HeaderCarrier, StringContextOps}
 import utils.Session
 
+import java.util.UUID
+import javax.inject.Inject
 import scala.concurrent.{ExecutionContext, Future}
 
 class IfsTrustDataConnector @Inject() (http: HttpClientV2, config: AppConfig)(using ec: ExecutionContext)
-    extends TrustDataConnector with Logging {
+    extends TrustDataConnector, Logging {
 
   private def trustDataHeaders(correlationId: String): Seq[(String, String)] =
     Seq(

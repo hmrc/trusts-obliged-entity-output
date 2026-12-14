@@ -21,13 +21,13 @@ import com.github.tomakehurst.wiremock.client.WireMock.*
 import com.github.tomakehurst.wiremock.http.HttpHeaders
 import com.github.tomakehurst.wiremock.stubbing.StubMapping
 import config.Constants.*
-import play.api.http.HeaderNames.*
-import org.scalatest.concurrent.IntegrationPatience
+import org.scalatest.concurrent.{Eventually, IntegrationPatience}
 import play.api.http.ContentTypes.JSON
+import play.api.http.HeaderNames.*
 import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.libs.json.{JsValue, Json}
 
-class ConnectorSpecHelper extends SpecBase with WireMockHelper with IntegrationPatience {
+class ConnectorSpecHelper extends SpecBase, WireMockHelper, IntegrationPatience, Eventually {
 
   val fakeCorrelationId: String = "bcda2e24-13c2-4fee-9243-cd9835426559"
   val fakeBearerToken: String   = "Bearer 12345"
@@ -47,6 +47,28 @@ class ConnectorSpecHelper extends SpecBase with WireMockHelper with IntegrationP
           "microservice.services.trust-data.port" -> server.port()
         )*
       )
+
+  def auditingEnabled: Seq[(String, Any)] =
+    Seq(
+      "auditing.enabled"               -> true,
+      "auditing.consumer.baseUri.host" -> "localhost",
+      "auditing.consumer.baseUri.port" -> server.port()
+    )
+
+  def stubAudit(): StubMapping =
+    server.stubFor(post(urlPathMatching("/write/audit.*")).willReturn(noContent()))
+
+  def verifyAudit(auditType: String, detail: JsValue): Unit =
+    eventually {
+      server.verify(
+        1,
+        postRequestedFor(urlEqualTo("/write/audit"))
+          .withRequestBody(matchingJsonPath("$.auditType", equalTo(auditType)))
+          .withRequestBody(
+            matchingJsonPath("$.detail", equalToJson(Json.stringify(detail)))
+          )
+      )
+    }
 
   def stubForGet(url: String, responseStatus: Int, responseBody: String = "", delayResponse: Int = 0): StubMapping =
 

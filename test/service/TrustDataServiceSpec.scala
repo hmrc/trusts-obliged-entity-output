@@ -16,69 +16,58 @@
 
 package service
 
-import config.AppConfig
-import connectors.{HipTrustDataConnector, IfsTrustDataConnector}
+import com.github.tomakehurst.wiremock.client.WireMock.{getRequestedFor, urlEqualTo}
+import helpers.ConnectorSpecHelper
 import helpers.JsonHelper.*
 import models.*
-import org.mockito.ArgumentMatchers.any
-import org.mockito.Mockito.{mock, reset, verify, verifyNoInteractions, when}
-import org.scalatest.BeforeAndAfter
-import org.scalatest.concurrent.ScalaFutures
-import org.scalatest.matchers.must.Matchers
-import org.scalatest.wordspec.AnyWordSpec
-import play.api.libs.json.JsValue
-import services.TrustDataServiceImpl
+import play.api.http.Status.OK
+import play.api.libs.json.{JsValue, Json}
+import services.TrustDataService
+import utils.NRSJsonBridge.transformForNRS
 
-import scala.concurrent.{ExecutionContext, Future}
-
-class TrustDataServiceSpec extends AnyWordSpec with Matchers with ScalaFutures with BeforeAndAfter {
-
-  private given ExecutionContext = ExecutionContext.global
-
-  private val mockIfsTrustDataConnector: IfsTrustDataConnector = mock(classOf[IfsTrustDataConnector])
-  private val mockHipTrustDataConnector: HipTrustDataConnector = mock(classOf[HipTrustDataConnector])
-  private val mockAppConfig: AppConfig                         = mock(classOf[AppConfig])
+class TrustDataServiceSpec extends ConnectorSpecHelper {
 
   private val identifier: Identifier = UTR("2134514321")
   private val json: JsValue          = getJsonValueFromFile("nrs-request-body.json")
   private val hipJson: JsValue       = getJsonValueFromFile("valid-hip.json")
 
-  private def service: TrustDataServiceImpl =
-    new TrustDataServiceImpl(mockIfsTrustDataConnector, mockHipTrustDataConnector, mockAppConfig)
+  private val ifsUrl = s"/trusts/obliged-entities/$identifier/${identifier.value}"
+  private val hipUrl = s"/etmp/RESTAdapter/trustsandestates/obliged-entities/$identifier/${identifier.value}"
 
-  before {
-    reset(mockIfsTrustDataConnector, mockHipTrustDataConnector, mockAppConfig)
-  }
+  private def service(useHip: Boolean): TrustDataService =
+    applicationBuilder()
+      .configure(
+        "microservice.services.hip.obliged-entities.port" -> server.port(),
+        "features.hip.obligedEntities"                    -> useHip
+      )
+      .build()
+      .injector
+      .instanceOf[TrustDataService]
 
   "TrustDataService" when {
 
     "features.hip.obligedEntities is false" must {
 
       "delegate to the IFS connector" in {
-        when(mockAppConfig.useHipObligedEntities).thenReturn(false)
-        when(mockIfsTrustDataConnector.getTrustJson(any()))
-          .thenReturn(Future.successful(SuccessfulIfsTrustDataResponse(json)))
+        stubForGet(ifsUrl, OK, Json.stringify(json))
 
-        whenReady(service.getTrustJson(identifier)) { response =>
-          response mustBe SuccessfulIfsTrustDataResponse(json)
-          verify(mockIfsTrustDataConnector).getTrustJson(identifier)
-          verifyNoInteractions(mockHipTrustDataConnector)
-        }
+        service(useHip = false).getTrustJson(identifier).futureValue mustBe SuccessfulIfsTrustDataResponse(json)
+
+        server.verify(1, getRequestedFor(urlEqualTo(ifsUrl)))
+        server.verify(0, getRequestedFor(urlEqualTo(hipUrl)))
       }
     }
 
     "features.hip.obligedEntities is true" must {
 
       "delegate to the HIP connector" in {
-        when(mockAppConfig.useHipObligedEntities).thenReturn(true)
-        when(mockHipTrustDataConnector.getTrustJson(any()))
-          .thenReturn(Future.successful(SuccessfulHipTrustDataResponse(hipJson)))
+        stubForGet(hipUrl, OK, Json.stringify(hipJson))
 
-        whenReady(service.getTrustJson(identifier)) { response =>
-          response mustBe SuccessfulHipTrustDataResponse(hipJson)
-          verify(mockHipTrustDataConnector).getTrustJson(identifier)
-          verifyNoInteractions(mockIfsTrustDataConnector)
-        }
+        service(useHip = true).getTrustJson(identifier).futureValue mustBe
+          SuccessfulHipTrustDataResponse(hipJson.transformForNRS)
+
+        server.verify(1, getRequestedFor(urlEqualTo(hipUrl)))
+        server.verify(0, getRequestedFor(urlEqualTo(ifsUrl)))
       }
     }
   }

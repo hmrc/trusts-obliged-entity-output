@@ -16,8 +16,9 @@
 
 package utils
 
-import javax.inject.Inject
 import services.LocalDateTimeService
+
+import javax.inject.Inject
 
 class PdfFileNameGenerator @Inject() (localDateTimeService: LocalDateTimeService) {
 

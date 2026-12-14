@@ -35,14 +35,14 @@ object NrsLock {
     (
       (__ \ "identifier").read[String] and
         (__ \ "locked").read[Boolean] and
-        (__ \ "createdAt").read(instantFormat)
+        (__ \ "createdAt").read(using instantFormat)
     )(NrsLock.apply)
 
   given writes: Writes[NrsLock] =
     (
       (__ \ "identifier").write[String] and
         (__ \ "locked").write[Boolean] and
-        (__ \ "createdAt").write(instantFormat)
+        (__ \ "createdAt").write(using instantFormat)
     )(o => (o.identifier, o.locked, o.createdAt))
 
 }

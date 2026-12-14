@@ -20,8 +20,8 @@ import config.AppConfig
 import controllers.actions.{FakeIdentifierActionProvider, IdentifierActionProvider}
 import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.must.Matchers
-import org.scalatest.{BeforeAndAfter, Inside}
 import org.scalatest.wordspec.AnyWordSpec
+import org.scalatest.{BeforeAndAfter, Inside}
 import org.scalatestplus.play.guice.GuiceOneServerPerSuite
 import play.api.Application
 import play.api.inject.guice.GuiceApplicationBuilder
@@ -30,8 +30,7 @@ import play.api.test.Helpers
 import uk.gov.hmrc.auth.core.AffinityGroup.Organisation
 import uk.gov.hmrc.http.HeaderCarrier
 
-class SpecBase
-    extends AnyWordSpec with Matchers with ScalaFutures with BeforeAndAfter with GuiceOneServerPerSuite with Inside {
+class SpecBase extends AnyWordSpec, Matchers, ScalaFutures, BeforeAndAfter, GuiceOneServerPerSuite, Inside {
 
   given hc: HeaderCarrier = HeaderCarrier()
 

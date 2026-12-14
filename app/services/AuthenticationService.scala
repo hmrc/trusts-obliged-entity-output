@@ -20,15 +20,15 @@ import com.google.inject.{ImplementedBy, Inject}
 import connectors.TrustAuthConnector
 import models.{TrustAuthAllowed, TrustAuthDenied}
 import play.api.Logging
-import play.api.mvc.Results.*
 import play.api.mvc.*
+import play.api.mvc.Results.*
 import uk.gov.hmrc.http.HeaderCarrier
 import utils.Session
 
 import scala.concurrent.{ExecutionContext, Future}
 
 class AuthenticationServiceImpl @Inject() (trustAuthConnector: TrustAuthConnector)(using ec: ExecutionContext)
-    extends AuthenticationService with Logging {
+    extends AuthenticationService, Logging {
 
   override def authenticateForIdentifier[A](
     identifier: String

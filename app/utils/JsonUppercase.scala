@@ -30,7 +30,7 @@ object JsonUppercase {
     path.json
       .update(
         Reads
-          .list(
+          .list(using
             field.json.update(__.read[String].map(str => JsString(str.toUpperCase))).orElse(__.read[JsObject])
           )
           .map(JsArray(_))
@@ -38,7 +38,7 @@ object JsonUppercase {
       .orElse(__.read[JsObject])
 
   @tailrec
-  def uppercaseFieldsInArrayAtPath(json: JsValue, paths: (JsPath, JsPath)*)(implicit logger: Logger): JsValue =
+  def uppercaseFieldsInArrayAtPath(json: JsValue, paths: (JsPath, JsPath)*)(using logger: Logger): JsValue =
     paths match {
       case Nil    => json
       case h :: t =>
@@ -49,7 +49,7 @@ object JsonUppercase {
     }
 
   @tailrec
-  def uppercaseStringAtPath(json: JsValue, paths: JsPath*)(implicit logger: Logger): JsValue = paths match {
+  def uppercaseStringAtPath(json: JsValue, paths: JsPath*)(using logger: Logger): JsValue = paths match {
     case Nil    => json
     case h :: t =>
       uppercaseStringAtPath(

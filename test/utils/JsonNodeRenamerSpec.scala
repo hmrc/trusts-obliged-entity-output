@@ -21,7 +21,7 @@ import org.scalatest.wordspec.AnyWordSpec
 import play.api.Logger
 import play.api.libs.json.{JsObject, Json}
 
-class JsonNodeRenamerSpec extends AnyWordSpec with Matchers {
+class JsonNodeRenamerSpec extends AnyWordSpec, Matchers {
 
   private given Logger = Logger(classOf[JsonNodeRenamerSpec])
 

@@ -17,14 +17,17 @@
 package utils
 
 import base.SpecBase
-import org.mockito.Mockito.{mock, when}
 import services.LocalDateTimeService
+
+import java.time.LocalDateTime
 
 class PdfFileNameGeneratorSpec extends SpecBase {
 
-  private val mockLocalDateTimeService: LocalDateTimeService = mock(classOf[LocalDateTimeService])
-  when(mockLocalDateTimeService.nowFormatted).thenReturn("2020-04-01--09-30-00")
-  private val pdfFileNameGenerator: PdfFileNameGenerator     = new PdfFileNameGenerator(mockLocalDateTimeService)
+  private val localDateTimeService: LocalDateTimeService = new LocalDateTimeService {
+    override def now: LocalDateTime = LocalDateTime.of(2020, 4, 1, 9, 30)
+  }
+
+  private val pdfFileNameGenerator: PdfFileNameGenerator = new PdfFileNameGenerator(localDateTimeService)
 
   "PdfFileNameGenerator" when {
 

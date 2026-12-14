@@ -20,8 +20,8 @@ import com.google.inject.Inject
 import models.requests.IdentifierRequest
 import models.{Identifier, URN, UTR}
 import play.api.Logging
+import play.api.mvc.*
 import play.api.mvc.Results.*
-import play.api.mvc.{Request, Result, *}
 import services.AuthenticationService
 import uk.gov.hmrc.auth.core.*
 import uk.gov.hmrc.auth.core.retrieve.v2.Retrievals
@@ -38,7 +38,7 @@ class AuthenticatedIdentifierAction @Inject() (
   trustAuthService: AuthenticationService,
   val authConnector: AuthConnector
 )(using val parser: BodyParsers.Default, val executionContext: ExecutionContext)
-    extends IdentifierAction with AuthorisedFunctions with Logging {
+    extends IdentifierAction, AuthorisedFunctions, Logging {
 
   def invokeBlock[A](request: Request[A], block: IdentifierRequest[A] => Future[Result]): Future[Result] = {
 

@@ -17,7 +17,6 @@
 package controllers.actions
 
 import base.SpecBase
-import org.mockito.Mockito.mock
 import services.AuthenticationService
 import uk.gov.hmrc.auth.core.AuthConnector
 
@@ -25,17 +24,16 @@ import scala.concurrent.ExecutionContext
 
 class IdentifierActionProviderSpec extends SpecBase {
 
-  private val mockAuthConnector: AuthConnector       = mock(classOf[AuthConnector])
-  private val mockAuthService: AuthenticationService = mock(classOf[AuthenticationService])
-
   "AuthenticatedIdentifierActionProvider" should {
+
     "create an AuthenticatedIdentifierAction when apply is invoked" in {
       val defaultParser = injector.instanceOf[play.api.mvc.BodyParsers.Default]
-      val provider      = new AuthenticatedIdentifierActionProvider()(using
-        mockAuthConnector,
-        mockAuthService,
+
+      val provider = new AuthenticatedIdentifierActionProvider()(using
+        injector.instanceOf[AuthConnector],
+        injector.instanceOf[AuthenticationService],
         defaultParser,
-        ExecutionContext.Implicits.global
+        ExecutionContext.global
       )
 
       val action = provider("1234567890")

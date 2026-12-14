@@ -16,14 +16,13 @@
 
 package service
 
-import base.SpecBase
+import helpers.ConnectorSpecHelper
 import models.auditing.{ObligedEntityAuditEvent, ObligedEntityAuditFileDetailsEvent, ObligedEntityAuditResponseEvent}
 import models.requests.IdentifierRequest
 import models.{FileDetails, Identifier, URN, UTR}
-import org.mockito.ArgumentMatchers.{any, eq as eqTo}
-import org.mockito.Mockito.{mock, reset, verify, when}
 import play.api.http.HeaderNames
-import play.api.libs.json.{JsNumber, JsString, JsValue}
+import play.api.inject.guice.GuiceApplicationBuilder
+import play.api.libs.json.{JsNumber, JsString, JsValue, Json}
 import play.api.mvc.{AnyContent, Headers}
 import play.api.test.{FakeHeaders, FakeRequest}
 import services.{AuditService, LocalDateTimeService}
@@ -33,13 +32,25 @@ import uk.gov.hmrc.play.audit.http.connector.AuditConnector
 
 import java.time.LocalDateTime
 
-class AuditServiceSpec extends SpecBase {
+class AuditServiceSpec extends ConnectorSpecHelper {
 
   given ec: scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.global
 
-  private val auditConnector: AuditConnector                 = mock(classOf[AuditConnector])
-  private val mockLocalDateTimeService: LocalDateTimeService = mock(classOf[LocalDateTimeService])
-  private val auditService: AuditService                     = new AuditService(auditConnector, mockLocalDateTimeService)
+  override def applicationBuilder(): GuiceApplicationBuilder =
+    super.applicationBuilder().configure(auditingEnabled*)
+
+  override def beforeEach(): Unit = {
+    super.beforeEach()
+    stubAudit()
+  }
+
+  private def auditService(fixedNow: String): AuditService =
+    new AuditService(
+      injector.instanceOf[AuditConnector],
+      new LocalDateTimeService {
+        override def now: LocalDateTime = LocalDateTime.parse(fixedNow)
+      }
+    )
 
   private val event: String      = "event"
   private val internalId: String = "internalId"
@@ -51,20 +62,17 @@ class AuditServiceSpec extends SpecBase {
 
       "date header; agent affinity; utr identifier" in {
 
-        reset(auditConnector)
-
         val date: String     = "Wed, 16 Oct 2019 07:28:00 GMT"
         val headers: Headers = Headers((HeaderNames.DATE, date))
 
         val affinity: AffinityGroup = Agent
-
-        val utr: String            = "utr"
-        val identifier: Identifier = UTR(utr)
+        val utr: String             = "utr"
+        val identifier: Identifier  = UTR(utr)
 
         val request: IdentifierRequest[AnyContent] =
           IdentifierRequest(FakeRequest().withHeaders(headers), internalId, identifier, sessionId, affinity)
 
-        auditService.audit(event)(using request, hc)
+        auditService("2000-01-01T00:00:00").audit(event)(using request, hc)
 
         val expectedPayload = ObligedEntityAuditEvent(
           internalAuthId = internalId,
@@ -73,25 +81,21 @@ class AuditServiceSpec extends SpecBase {
           dateTime = date
         )
 
-        verify(auditConnector).sendExplicitAudit(eqTo(event), eqTo(expectedPayload))(using any(), any(), any())
+        verifyAudit(event, Json.toJson(expectedPayload))
       }
 
       "no date header; org affinity; urn identifier" in {
 
-        reset(auditConnector)
-
         val date: String = "2021-01-01T09:30:15"
-        when(mockLocalDateTimeService.now).thenReturn(LocalDateTime.parse(date))
 
         val affinity: AffinityGroup = Organisation
-
-        val urn: String            = "urn"
-        val identifier: Identifier = URN(urn)
+        val urn: String             = "urn"
+        val identifier: Identifier  = URN(urn)
 
         val request: IdentifierRequest[AnyContent] =
           IdentifierRequest(FakeRequest(), internalId, identifier, sessionId, affinity)
 
-        auditService.audit(event)(using request, hc)
+        auditService(date).audit(event)(using request, hc)
 
         val expectedPayload = ObligedEntityAuditEvent(
           internalAuthId = internalId,
@@ -100,7 +104,7 @@ class AuditServiceSpec extends SpecBase {
           dateTime = date
         )
 
-        verify(auditConnector).sendExplicitAudit(eqTo(event), eqTo(expectedPayload))(using any(), any(), any())
+        verifyAudit(event, Json.toJson(expectedPayload))
       }
     }
 
@@ -108,21 +112,17 @@ class AuditServiceSpec extends SpecBase {
 
       "no date header; agent affinity; utr identifier" in {
 
-        reset(auditConnector)
-
         val date: String = "2021-01-01T09:30:15"
-        when(mockLocalDateTimeService.now).thenReturn(LocalDateTime.parse(date))
 
         val affinity: AffinityGroup = Agent
-
-        val utr: String            = "utr"
-        val identifier: Identifier = UTR(utr)
+        val utr: String             = "utr"
+        val identifier: Identifier  = UTR(utr)
 
         val response: JsValue                      = JsNumber(10.443335)
         val request: IdentifierRequest[AnyContent] =
           IdentifierRequest(FakeRequest(), internalId, identifier, sessionId, affinity)
 
-        auditService.audit(event, response)(using request, hc)
+        auditService(date).audit(event, response)(using request, hc)
 
         val expectedPayload = ObligedEntityAuditResponseEvent(
           internalAuthId = internalId,
@@ -132,28 +132,25 @@ class AuditServiceSpec extends SpecBase {
           response = response
         )
 
-        verify(auditConnector).sendExplicitAudit(eqTo(event), eqTo(expectedPayload))(using any(), any(), any())
+        verifyAudit(event, Json.toJson(expectedPayload))
       }
 
       "with date header; agent affinity; utr identifier" in {
 
-        reset(auditConnector)
-
         val date: String = "2021-01-01T09:30:15"
-        when(mockLocalDateTimeService.now).thenCallRealMethod()
 
         val affinity: AffinityGroup = Agent
+        val utr: String             = "utr"
+        val identifier: Identifier  = UTR(utr)
 
-        val utr: String            = "utr"
-        val identifier: Identifier = UTR(utr)
-        val headers                = FakeHeaders(Seq((HeaderNames.DATE, date)))
-        val fakeRequest            = FakeRequest().withHeaders(headers)
+        val headers     = FakeHeaders(Seq((HeaderNames.DATE, date)))
+        val fakeRequest = FakeRequest().withHeaders(headers)
 
         val response: JsValue                      = JsNumber(10.443335)
         val request: IdentifierRequest[AnyContent] =
           IdentifierRequest(fakeRequest, internalId, identifier, sessionId, affinity)
 
-        auditService.audit(event, response)(using request, hc)
+        auditService("2000-01-01T00:00:00").audit(event, response)(using request, hc)
 
         val expectedPayload = ObligedEntityAuditResponseEvent(
           internalAuthId = internalId,
@@ -163,28 +160,25 @@ class AuditServiceSpec extends SpecBase {
           response = response
         )
 
-        verify(auditConnector).sendExplicitAudit(eqTo(event), eqTo(expectedPayload))(using any(), any(), any())
+        verifyAudit(event, Json.toJson(expectedPayload))
       }
 
       "with date header; agent affinity; utr identifier; string payload" in {
 
-        reset(auditConnector)
-
         val date: String = "2021-01-01T09:30:15"
-        when(mockLocalDateTimeService.now).thenCallRealMethod()
 
         val affinity: AffinityGroup = Agent
+        val utr: String             = "utr"
+        val identifier: Identifier  = UTR(utr)
 
-        val utr: String            = "utr"
-        val identifier: Identifier = UTR(utr)
-        val headers                = FakeHeaders(Seq((HeaderNames.DATE, date)))
-        val fakeRequest            = FakeRequest().withHeaders(headers)
+        val headers     = FakeHeaders(Seq((HeaderNames.DATE, date)))
+        val fakeRequest = FakeRequest().withHeaders(headers)
 
         val response: JsValue                      = JsString("test")
         val request: IdentifierRequest[AnyContent] =
           IdentifierRequest(fakeRequest, internalId, identifier, sessionId, affinity)
 
-        auditService.audit(event, response)(using request, hc)
+        auditService("2000-01-01T00:00:00").audit(event, response)(using request, hc)
 
         val expectedPayload = ObligedEntityAuditResponseEvent(
           internalAuthId = internalId,
@@ -194,32 +188,30 @@ class AuditServiceSpec extends SpecBase {
           response = response
         )
 
-        verify(auditConnector).sendExplicitAudit(eqTo(event), eqTo(expectedPayload))(using any(), any(), any())
+        verifyAudit(event, Json.toJson(expectedPayload))
       }
     }
 
     "build audit by load from request and file" when {
 
       "with date header" in {
-        reset(auditConnector)
 
         val date: String  = "2021-01-01T09:30:15"
         val date2: String = "2022-01-01T09:30:15"
-        when(mockLocalDateTimeService.now).thenReturn(LocalDateTime.parse(date2))
 
         val affinity: AffinityGroup = Agent
+        val utr: String             = "utr"
+        val identifier: Identifier  = UTR(utr)
 
-        val utr: String            = "utr"
-        val identifier: Identifier = UTR(utr)
-        val headers                = FakeHeaders(Seq((HeaderNames.DATE, date)))
-        val fakeRequest            = FakeRequest().withHeaders(headers)
+        val headers     = FakeHeaders(Seq((HeaderNames.DATE, date)))
+        val fakeRequest = FakeRequest().withHeaders(headers)
 
         val fileDetails = FileDetails("abc", "def", 10L)
 
         val request: IdentifierRequest[AnyContent] =
           IdentifierRequest(fakeRequest, internalId, identifier, sessionId, affinity)
 
-        auditService.auditFileDetails(event, fileDetails)(using request, hc)
+        auditService(date2).auditFileDetails(event, fileDetails)(using request, hc)
 
         val expectedPayload = ObligedEntityAuditFileDetailsEvent(
           internalAuthId = internalId,
@@ -231,27 +223,24 @@ class AuditServiceSpec extends SpecBase {
           fileSize = fileDetails.fileSize,
           fileGenerationDateTime = date2
         )
-        verify(auditConnector).sendExplicitAudit(eqTo(event), eqTo(expectedPayload))(using any(), any(), any())
+
+        verifyAudit(event, Json.toJson(expectedPayload))
       }
 
       "without date in header" in {
-        reset(auditConnector)
 
         val date: String = "2021-01-01T09:30:15"
-        when(mockLocalDateTimeService.now).thenReturn(LocalDateTime.parse(date))
 
         val affinity: AffinityGroup = Agent
-
-        val utr: String            = "utr"
-        val identifier: Identifier = UTR(utr)
-        val fakeRequest            = FakeRequest()
+        val utr: String             = "utr"
+        val identifier: Identifier  = UTR(utr)
 
         val fileDetails = FileDetails("abc", "def", 10L)
 
         val request: IdentifierRequest[AnyContent] =
-          IdentifierRequest(fakeRequest, internalId, identifier, sessionId, affinity)
+          IdentifierRequest(FakeRequest(), internalId, identifier, sessionId, affinity)
 
-        auditService.auditFileDetails(event, fileDetails)(using request, hc)
+        auditService(date).auditFileDetails(event, fileDetails)(using request, hc)
 
         val expectedPayload = ObligedEntityAuditFileDetailsEvent(
           internalAuthId = internalId,
@@ -263,7 +252,8 @@ class AuditServiceSpec extends SpecBase {
           fileSize = fileDetails.fileSize,
           fileGenerationDateTime = date
         )
-        verify(auditConnector).sendExplicitAudit(eqTo(event), eqTo(expectedPayload))(using any(), any(), any())
+
+        verifyAudit(event, Json.toJson(expectedPayload))
       }
     }
   }

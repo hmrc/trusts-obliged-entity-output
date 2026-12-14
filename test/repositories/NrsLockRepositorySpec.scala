@@ -24,9 +24,11 @@ import org.scalatest.BeforeAndAfterEach
 import play.api.test.Helpers.{await, defaultAwaitTimeout}
 import uk.gov.hmrc.mongo.test.MongoSupport
 
-import scala.concurrent.ExecutionContext.Implicits.global
+import scala.concurrent.ExecutionContext
 
-class NrsLockRepositorySpec extends SpecBase with MongoSupport with BeforeAndAfterEach {
+class NrsLockRepositorySpec extends SpecBase, MongoSupport, BeforeAndAfterEach {
+
+  private given ExecutionContext = ExecutionContext.global
 
   private val repository = new NrsLockRepository(mongoComponent, appConfig)
 

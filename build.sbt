@@ -1,4 +1,7 @@
-ThisBuild / scalaVersion := "3.3.7"
+import uk.gov.hmrc.DefaultBuildSettings.targetJvm
+
+ThisBuild / scalaVersion := "3.9.0"
+ThisBuild / targetJvm := "jvm-21"
 ThisBuild / majorVersion := 1
 
 lazy val microservice = Project("trusts-obliged-entity-output", file("."))

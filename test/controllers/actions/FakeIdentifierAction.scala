@@ -37,5 +37,5 @@ class FakeIdentifierAction @Inject() (bodyParsers: BodyParser[AnyContent], affin
 
   override def parser: BodyParser[AnyContent] = bodyParsers
 
-  override protected def executionContext: ExecutionContext = ExecutionContext.Implicits.global
+  override protected def executionContext: ExecutionContext = ExecutionContext.global
 }

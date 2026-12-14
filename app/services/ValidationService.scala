@@ -16,12 +16,11 @@
 
 package services
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.networknt.schema.path.PathType
 import com.networknt.schema.{Error as SchemaError, Schema, SchemaRegistry, SchemaRegistryConfig, SpecificationVersion}
-
 import play.api.Logging
 import play.api.libs.json.*
+import tools.jackson.databind.ObjectMapper
 
 import javax.inject.{Inject, Singleton}
 import scala.jdk.CollectionConverters.*

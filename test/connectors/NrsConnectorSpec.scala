@@ -17,16 +17,18 @@
 package connectors
 
 import com.github.tomakehurst.wiremock.http.{HttpHeader, HttpHeaders}
-import play.api.http.HeaderNames.*
 import helpers.ConnectorSpecHelper
 import helpers.JsonHelper.*
 import models.*
+import play.api.http.HeaderNames.*
 import play.api.http.Status.*
 import play.api.libs.json.{JsValue, Json}
 
-import scala.concurrent.ExecutionContext.Implicits.global
+import scala.concurrent.ExecutionContext
 
 class NrsConnectorSpec extends ConnectorSpecHelper {
+
+  private given ExecutionContext = ExecutionContext.global
 
   private lazy val connector: NrsConnector = injector.instanceOf[NrsConnector]
 

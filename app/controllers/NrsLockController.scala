@@ -31,7 +31,7 @@ class NrsLockController @Inject() (
   nrsLockRepository: NrsLockRepository,
   cc: ControllerComponents
 )(using ec: ExecutionContext)
-    extends BackendController(cc) with Logging {
+    extends BackendController(cc), Logging {
 
   def getLockStatus(identifier: String): Action[AnyContent] = identifierAction(identifier).async { request =>
     nrsLockRepository.getLock(request.internalId, identifier).map {
