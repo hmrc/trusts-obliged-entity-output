@@ -16,8 +16,8 @@
 
 package utils
 
-import play.api.{Logger, Logging}
 import play.api.libs.json.*
+import play.api.{Logger, Logging}
 
 /**
  * Maps HIP obliged-entities success payloads to the IFS-shaped JSON expected by the NRS PDF template.

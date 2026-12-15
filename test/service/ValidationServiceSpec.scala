@@ -18,10 +18,10 @@ package service
 
 import base.SpecBase
 import org.scalatest.EitherValues
-import services.{ValidationService, Validator}
+import services.{TrustsValidationError, ValidationService, Validator}
 import utils.JsonUtils
 
-class ValidationServiceSpec extends SpecBase with EitherValues {
+class ValidationServiceSpec extends SpecBase, EitherValues {
 
   private lazy val validationService: ValidationService = new ValidationService()
 
@@ -67,6 +67,27 @@ class ValidationServiceSpec extends SpecBase with EitherValues {
 
       "an exception is thrown" in {
         trustIfsValidator.validate("{").isLeft mustBe true
+      }
+
+      "the HIP json is invalid with the schema message for each error" in {
+        val jsonString = JsonUtils.getJsonFromFile("invalid-hip.json")
+
+        trustHipValidator.validate(jsonString).left.value mustBe List(
+          TrustsValidationError("required property 'country' not found", "/success/correspondence/address")
+        )
+      }
+
+      "the input is not valid json" in {
+        val errors = trustIfsValidator.validate("{").left.value
+
+        errors.map(_.location) mustBe List("")
+        errors.head.message      must startWith("[Validator][validate] IOException")
+      }
+
+      "the input is empty" in {
+        trustIfsValidator.validate("").left.value mustBe List(
+          TrustsValidationError("unknown found, object expected", "")
+        )
       }
     }
   }

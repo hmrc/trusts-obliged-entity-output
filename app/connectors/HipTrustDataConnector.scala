@@ -16,24 +16,23 @@
 
 package connectors
 
-import java.time.{Instant, ZoneOffset}
-import java.time.format.DateTimeFormatter
-import java.util.UUID
 import config.AppConfig
 import config.Constants.{HIP_CORRELATION_ID, X_ORIGINATING_SYSTEM, X_RECEIPT_DATE, X_TRANSMITTING_SYSTEM}
-
-import javax.inject.Inject
 import models.*
 import play.api.Logging
 import play.api.http.HeaderNames
-import uk.gov.hmrc.http.{HeaderCarrier, StringContextOps}
 import uk.gov.hmrc.http.client.HttpClientV2
+import uk.gov.hmrc.http.{HeaderCarrier, StringContextOps}
 import utils.Session
 
+import java.time.format.DateTimeFormatter
+import java.time.{Instant, ZoneOffset}
+import java.util.UUID
+import javax.inject.Inject
 import scala.concurrent.{ExecutionContext, Future}
 
 class HipTrustDataConnector @Inject() (http: HttpClientV2, config: AppConfig)(using ec: ExecutionContext)
-    extends TrustDataConnector with Logging {
+    extends TrustDataConnector, Logging {
 
   private val receiptDateFormatter: DateTimeFormatter =
     DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'").withZone(ZoneOffset.UTC)

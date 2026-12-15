@@ -29,7 +29,7 @@ import play.api.libs.json.{JsValue, Json}
 import play.api.test.DefaultAwaitTimeout
 import uk.gov.hmrc.http.HeaderCarrier
 
-class TrustAuthConnectorSpec extends AsyncFreeSpec with Matchers with WireMockHelper with DefaultAwaitTimeout {
+class TrustAuthConnectorSpec extends AsyncFreeSpec, Matchers, WireMockHelper, DefaultAwaitTimeout {
 
   given hc: HeaderCarrier = HeaderCarrier()
 

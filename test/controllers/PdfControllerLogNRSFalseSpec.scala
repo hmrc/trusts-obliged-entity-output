@@ -16,88 +16,92 @@
 
 package controllers
 
-import base.SpecBase
-import connectors.NrsConnector
+import com.github.tomakehurst.wiremock.client.WireMock.*
+import helpers.ConnectorSpecHelper
 import helpers.JsonHelper.getJsonValueFromFile
-import models.*
 import models.auditing.Events.*
-import org.mockito.ArgumentMatchers.{any, eq as eqTo}
-import org.mockito.Mockito.{mock, reset, verify, when}
+import models.auditing.ObligedEntityAuditResponseEvent
+import org.mongodb.scala.SingleObservableFuture
+import org.mongodb.scala.bson.BsonDocument
+import org.scalatest.BeforeAndAfterEach
 import play.api.inject.bind
 import play.api.inject.guice.GuiceApplicationBuilder
-import play.api.libs.json.{JsString, JsValue}
+import play.api.libs.json.{JsString, JsValue, Json}
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
 import repositories.NrsLockRepository
-import services.*
+import services.LocalDateTimeService
+import uk.gov.hmrc.auth.core.AffinityGroup.Organisation
+import uk.gov.hmrc.mongo.test.MongoSupport
+import utils.NRSJsonBridge.transformForNRS
+import utils.NrsRequestMapper
 
-import scala.concurrent.Future
+import java.time.LocalDateTime
 
-class PdfControllerLogNRSFalseSpec extends SpecBase {
+class PdfControllerLogNRSFalseSpec extends ConnectorSpecHelper, MongoSupport, BeforeAndAfterEach {
 
-  private val mockTrustDataService: TrustDataService         = mock(classOf[TrustDataService])
-  private val mockNrsConnector: NrsConnector                 = mock(classOf[NrsConnector])
-  private val mockNrsLockRepository: NrsLockRepository       = mock(classOf[NrsLockRepository])
-  private val mockAuditService: AuditService                 = mock(classOf[AuditService])
-  private val mockLocalDateTimeService: LocalDateTimeService = mock(classOf[LocalDateTimeService])
-  private val mockValidationService: ValidationService       = mock(classOf[ValidationService])
-  private val defaultValidator: Validator                    = mock(classOf[Validator])
+  private val identifier: String = "1234567890"
+  private val pdfUrl: String     = "/generate-pdf/template/trusts-5mld-1-2-0/signed-pdf"
+  private val now: LocalDateTime = LocalDateTime.of(2021, 2, 3, 9, 30)
 
   override def applicationBuilder(): GuiceApplicationBuilder =
     super
       .applicationBuilder()
       .configure(
-        Seq(
-          "metrics.enabled"                -> false,
-          "auditing.enabled"               -> false,
-          "features.logNRS400ResponseBody" -> false
+        auditingEnabled ++ Seq(
+          "mongodb.uri"                                     -> mongoUri,
+          "microservice.services.hip.obliged-entities.port" -> server.port(),
+          "features.logNRS400ResponseBody"                  -> false
         )*
       )
-      .overrides(
-        bind[TrustDataService].toInstance(mockTrustDataService),
-        bind[NrsConnector].toInstance(mockNrsConnector),
-        bind[NrsLockRepository].toInstance(mockNrsLockRepository),
-        bind[AuditService].toInstance(mockAuditService),
-        bind[LocalDateTimeService].toInstance(mockLocalDateTimeService),
-        bind[ValidationService].toInstance(mockValidationService)
-      )
+      .overrides(bind[LocalDateTimeService].toInstance(new LocalDateTimeService {
+        override def now: LocalDateTime = PdfControllerLogNRSFalseSpec.this.now
+      }))
 
-  private val identifier: String = "1234567890"
+  override def beforeEach(): Unit = {
+    super.beforeEach()
+    await(injector.instanceOf[NrsLockRepository].collection.deleteMany(BsonDocument()).toFuture())
+    stubAudit()
+    server.stubFor(get(urlEqualTo("/generate-pdf/ping")).willReturn(ok()))
+  }
+
+  private def stubNrsBadRequest(payload: JsValue): Unit =
+    server.stubFor(
+      post(urlEqualTo(pdfUrl))
+        .withRequestBody(equalToJson(Json.stringify(payload)))
+        .willReturn(badRequest().withBody("""[{"message":"Invalid request body"}]"""))
+    )
+
+  private def verifyAuditResponse(auditType: String, response: JsValue): Unit =
+    verifyAudit(
+      auditType,
+      Json.toJson(ObligedEntityAuditResponseEvent("internalId", identifier, Organisation, now.toString, response))
+    )
 
   "PdfController" when {
     ".getPdf" when {
       "using IF connector & there is no lock in mongo" must {
 
-        val trustIfsJson: JsValue = getJsonValueFromFile("nrs-request-body.json")
-        val ifController          = applicationBuilder()
-          .configure("features.hip.obligedEntities" -> false)
-          .build()
-          .injector
-          .instanceOf[PdfController]
+        val trustIfsJson: JsValue = getJsonValueFromFile("valid-ifs.json")
+
         "return an InternalServerError" when {
 
           "bad request returned from NRS with logging disabled" in {
 
-            reset(mockAuditService)
+            val ifController = applicationBuilder()
+              .configure("features.hip.obligedEntities" -> false)
+              .build()
+              .injector
+              .instanceOf[PdfController]
 
-            when(mockNrsLockRepository.setLock(any())).thenReturn(Future.successful(true))
-            when(mockValidationService.get(any())).thenReturn(defaultValidator)
-            when(defaultValidator.validate(any[String]())).thenReturn(Right(()))
-            when(mockNrsConnector.ping()(using any())).thenReturn(Future.successful(true))
-            when(mockNrsLockRepository.getLock(any(), any())).thenReturn(Future.successful(false))
-            when(mockTrustDataService.getTrustJson(any()))
-              .thenReturn(Future.successful(SuccessfulIfsTrustDataResponse(trustIfsJson)))
-            when(mockNrsConnector.getPdf(any())(using any()))
-              .thenReturn(Future.successful(BadRequestResponse("Invalid request body")))
+            stubForGet(s"/trusts/obliged-entities/UTR/$identifier", OK, Json.stringify(trustIfsJson))
+            stubNrsBadRequest(trustIfsJson)
 
             whenReady(ifController.getPdf(identifier)(FakeRequest())) { result =>
               result.header.status mustBe INTERNAL_SERVER_ERROR
 
-              verify(mockAuditService).audit(eqTo(IF_DATA_RECEIVED), eqTo(trustIfsJson))(using any(), any())
-              verify(mockAuditService).audit(
-                eqTo(NRS_ERROR),
-                eqTo(JsString("BadRequestResponse(Invalid request body)"))
-              )(using any(), any())
+              verifyAuditResponse(IF_DATA_RECEIVED, trustIfsJson)
+              verifyAuditResponse(NRS_ERROR, JsString("""BadRequestResponse("Invalid request body")"""))
             }
           }
 
@@ -105,36 +109,31 @@ class PdfControllerLogNRSFalseSpec extends SpecBase {
       }
 
       "using HIP connector & there is no lock in mongo" must {
-        val trustHipJson: JsValue = getJsonValueFromFile("valid-hip.json")
-        val hipController         = applicationBuilder()
-          .configure("features.hip.obligedEntities" -> true)
-          .build()
-          .injector
-          .instanceOf[PdfController]
+
+        val trustHipJson: JsValue = getJsonValueFromFile("valid-hip.json").transformForNRS
+
         "return an InternalServerError" when {
 
           "bad request returned from NRS with logging disabled" in {
 
-            reset(mockAuditService)
+            val hipController = applicationBuilder()
+              .configure("features.hip.obligedEntities" -> true)
+              .build()
+              .injector
+              .instanceOf[PdfController]
 
-            when(mockNrsLockRepository.setLock(any())).thenReturn(Future.successful(true))
-            when(mockValidationService.get(any())).thenReturn(defaultValidator)
-            when(defaultValidator.validate(any[String]())).thenReturn(Right(()))
-            when(mockNrsConnector.ping()(using any())).thenReturn(Future.successful(true))
-            when(mockNrsLockRepository.getLock(any(), any())).thenReturn(Future.successful(false))
-            when(mockTrustDataService.getTrustJson(any()))
-              .thenReturn(Future.successful(SuccessfulHipTrustDataResponse(trustHipJson)))
-            when(mockNrsConnector.getPdf(any())(using any()))
-              .thenReturn(Future.successful(BadRequestResponse("Invalid request body")))
+            stubForGet(
+              s"/etmp/RESTAdapter/trustsandestates/obliged-entities/UTR/$identifier",
+              OK,
+              Json.stringify(getJsonValueFromFile("valid-hip.json"))
+            )
+            stubNrsBadRequest(NrsRequestMapper.toNrsRequest(trustHipJson))
 
             whenReady(hipController.getPdf(identifier)(FakeRequest())) { result =>
               result.header.status mustBe INTERNAL_SERVER_ERROR
 
-              verify(mockAuditService).audit(eqTo(HIP_DATA_RECEIVED), eqTo(trustHipJson))(using any(), any())
-              verify(mockAuditService).audit(
-                eqTo(NRS_ERROR),
-                eqTo(JsString("BadRequestResponse(Invalid request body)"))
-              )(using any(), any())
+              verifyAuditResponse(HIP_DATA_RECEIVED, trustHipJson)
+              verifyAuditResponse(NRS_ERROR, JsString("""BadRequestResponse("Invalid request body")"""))
             }
           }
 

@@ -16,86 +16,64 @@
 
 package service
 
-import base.SpecBase
-import connectors.TrustAuthConnector
+import com.github.tomakehurst.wiremock.client.WireMock.{getRequestedFor, urlEqualTo}
+import helpers.ConnectorSpecHelper
+import models.UTR
 import models.requests.IdentifierRequest
-import models.{TrustAuthAllowed, TrustAuthDenied, TrustAuthInternalServerError, UTR}
-import org.mockito.ArgumentMatchers.any
-import org.mockito.Mockito.{mock, when}
-import org.scalatest.concurrent.ScalaFutures
-import org.scalatest.{EitherValues, RecoverMethods}
-import play.api.inject.bind
+import org.scalatest.EitherValues
+import play.api.inject.guice.GuiceApplicationBuilder
+import play.api.libs.json.Json
 import play.api.mvc.AnyContent
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
 import services.AuthenticationService
 import uk.gov.hmrc.auth.core.AffinityGroup.Organisation
 
-import scala.concurrent.Future
-
-class AuthenticationServiceSpec extends SpecBase with ScalaFutures with EitherValues with RecoverMethods {
+class AuthenticationServiceSpec extends ConnectorSpecHelper, EitherValues {
 
   private val utr = "0987654321"
+
+  private val authorisedUrl = s"/trusts-auth/authorised/$utr"
 
   private given request: IdentifierRequest[AnyContent] =
     IdentifierRequest[AnyContent](FakeRequest(), "internalId", UTR(utr), "sessionId", Organisation)
 
-  private lazy val trustAuthConnector = mock(classOf[TrustAuthConnector])
+  override def applicationBuilder(): GuiceApplicationBuilder =
+    super.applicationBuilder().configure("microservice.services.trusts-auth.port" -> server.port())
+
+  private lazy val service: AuthenticationService = injector.instanceOf[AuthenticationService]
 
   "invoking authenticateForIdentifier" when {
 
     "user is authenticated" must {
       "return the data request" in {
-        when(trustAuthConnector.authorisedForIdentifier(any())(using any(), any()))
-          .thenReturn(Future.successful(TrustAuthAllowed()))
+        stubForGet(authorisedUrl, OK, Json.stringify(Json.obj("authorised" -> true)))
 
-        val app = buildApp
+        service.authenticateForIdentifier[AnyContent](utr).futureValue.value mustBe request
 
-        val service = app.injector.instanceOf[AuthenticationService]
-
-        whenReady(service.authenticateForIdentifier[AnyContent](utr)) { result =>
-          result.value mustBe request
-        }
+        server.verify(1, getRequestedFor(urlEqualTo(authorisedUrl)))
       }
     }
 
     "user requires additional action" must {
 
       "return unauthorised" in {
-        when(trustAuthConnector.authorisedForIdentifier(any())(using any(), any()))
-          .thenReturn(Future.successful(TrustAuthDenied("some-url")))
+        stubForGet(authorisedUrl, OK, Json.stringify(Json.obj("redirectUrl" -> "some-url")))
 
-        val app = buildApp
-
-        val service = app.injector.instanceOf[AuthenticationService]
-
-        whenReady(service.authenticateForIdentifier[AnyContent](utr)) { result =>
-          result.left.value.header.status mustBe UNAUTHORIZED
-        }
+        service.authenticateForIdentifier[AnyContent](utr).futureValue.left.value.header.status mustBe UNAUTHORIZED
       }
     }
 
     "an internal server error is returned" must {
 
       "return an internal server error result" in {
-        when(trustAuthConnector.authorisedForIdentifier(any())(using any(), any()))
-          .thenReturn(Future.successful(TrustAuthInternalServerError))
+        stubForGet(authorisedUrl, INTERNAL_SERVER_ERROR)
 
-        val app = buildApp
-
-        val service = app.injector.instanceOf[AuthenticationService]
-
-        whenReady(service.authenticateForIdentifier[AnyContent](utr)) { result =>
-          result.left.value.header.status mustBe INTERNAL_SERVER_ERROR
-        }
+        service.authenticateForIdentifier[AnyContent](utr).futureValue.left.value.header.status mustBe
+          INTERNAL_SERVER_ERROR
       }
     }
 
   }
-
-  private def buildApp =
-    applicationBuilder()
-      .overrides(bind[TrustAuthConnector].toInstance(trustAuthConnector))
-      .build()
 
 }

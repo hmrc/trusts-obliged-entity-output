@@ -24,7 +24,7 @@ import scala.util.{Failure, Success, Try}
 
 object JsonNodeRenamer {
 
-  def renameNode(in: JsObject, dotNotationPath: String, newName: String)(implicit logger: Logger): JsObject = {
+  def renameNode(in: JsObject, dotNotationPath: String, newName: String)(using logger: Logger): JsObject = {
 
     val pathIn = dotNotationPath.split("\\.").toList
 

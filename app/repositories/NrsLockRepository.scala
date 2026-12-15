@@ -18,8 +18,8 @@ package repositories
 
 import config.AppConfig
 import models.NrsLock
-import org.mongodb.scala.model.Filters.equal
 import org.mongodb.scala.model.*
+import org.mongodb.scala.model.Filters.equal
 import uk.gov.hmrc.mongo.MongoComponent
 import uk.gov.hmrc.mongo.play.json.PlayMongoRepository
 

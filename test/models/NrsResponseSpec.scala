@@ -17,11 +17,24 @@
 package models
 
 import base.SpecBase
-import org.mockito.Mockito.{mock, when}
+import com.github.tomakehurst.wiremock.client.WireMock.{aResponse, get, urlEqualTo}
+import helpers.WireMockHelper
+import org.scalatest.concurrent.IntegrationPatience
 import play.api.http.Status.*
-import play.api.libs.ws.WSResponse
+import play.api.libs.ws.WSClient
 
-class NrsResponseSpec extends SpecBase {
+import scala.concurrent.ExecutionContext
+
+class NrsResponseSpec extends SpecBase, WireMockHelper, IntegrationPatience {
+
+  private given ExecutionContext = ExecutionContext.global
+
+  private val path = "/nrs-response"
+
+  private def responseFor(status: Int): NrsResponse = {
+    server.stubFor(get(urlEqualTo(path)).willReturn(aResponse().withStatus(status).withBody("Not found")))
+    injector.instanceOf[WSClient].url(s"${server.baseUrl()}$path").get().map(_.body[NrsResponse]).futureValue
+  }
 
   "parseNRS400ResponseBody method" should {
 
@@ -52,38 +65,25 @@ class NrsResponseSpec extends SpecBase {
   "NrsResponse bodyReadable" should {
 
     "return NotFoundResponse for NOT_FOUND status" in {
-      val mockResponse = mock(classOf[WSResponse])
-      when(mockResponse.status).thenReturn(NOT_FOUND)
-      when(mockResponse.body).thenReturn("Not found")
-
-      val result = NrsResponse.bodyReadable.transform(mockResponse)
+      val result = responseFor(NOT_FOUND)
 
       result mustBe NotFoundResponse
     }
 
     "return UnauthorisedResponse for UNAUTHORIZED status" in {
-      val mockResponse = mock(classOf[WSResponse])
-      when(mockResponse.status).thenReturn(UNAUTHORIZED)
-
-      val result = NrsResponse.bodyReadable.transform(mockResponse)
+      val result = responseFor(UNAUTHORIZED)
 
       result mustBe UnauthorisedResponse
     }
 
     "return ServiceUnavailableResponse for SERVICE_UNAVAILABLE status" in {
-      val mockResponse = mock(classOf[WSResponse])
-      when(mockResponse.status).thenReturn(SERVICE_UNAVAILABLE)
-
-      val result = NrsResponse.bodyReadable.transform(mockResponse)
+      val result = responseFor(SERVICE_UNAVAILABLE)
 
       result mustBe ServiceUnavailableResponse
     }
 
     "return InternalServerErrorResponse for unknown status codes" in {
-      val mockResponse = mock(classOf[WSResponse])
-      when(mockResponse.status).thenReturn(INTERNAL_SERVER_ERROR)
-
-      val result = NrsResponse.bodyReadable.transform(mockResponse)
+      val result = responseFor(INTERNAL_SERVER_ERROR)
 
       result mustBe InternalServerErrorResponse
     }

@@ -20,7 +20,7 @@ import play.api.Logging
 import play.api.http.Status.*
 import play.api.libs.json.{JsValue, Json}
 import uk.gov.hmrc.http.{HttpReads, HttpResponse}
-import utils.NRSJsonBridge.RichJsObject
+import utils.NRSJsonBridge.transformForNRS
 
 import scala.util.Try
 

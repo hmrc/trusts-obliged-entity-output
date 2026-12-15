@@ -16,211 +16,155 @@
 
 package controllers.actions
 
-import base.SpecBase
-import com.google.inject.Inject
-import org.mockito.ArgumentMatchers.any
-import org.mockito.Mockito.{mock, when}
+import com.github.tomakehurst.wiremock.client.WireMock.{status as _, *}
+import helpers.ConnectorSpecHelper
+import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.libs.json.{JsValue, Json}
-import play.api.mvc.Results.Unauthorized
 import play.api.mvc.{Action, BodyParsers, Results}
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
 import services.AuthenticationService
 import uk.gov.hmrc.auth.core.*
-import uk.gov.hmrc.auth.core.authorise.Predicate
-import uk.gov.hmrc.auth.core.retrieve.{Retrieval, ~}
-import uk.gov.hmrc.http.HeaderCarrier
 
-import scala.concurrent.{ExecutionContext, Future}
+import scala.concurrent.ExecutionContext
 
-class AuthActionSpec extends SpecBase {
-
-  type RetrievalType = Option[String] ~ Option[AffinityGroup]
+class AuthActionSpec extends ConnectorSpecHelper {
 
   private val cc = stubControllerComponents()
 
-  private val mockAuthConnector: AuthConnector       = mock(classOf[AuthConnector])
-  private val mockAuthService: AuthenticationService = mock(classOf[AuthenticationService])
+  private val authorisePath = "/auth/authorise"
 
   private val fakeRequest = FakeRequest("POST", "")
-    .withHeaders(CONTENT_TYPE -> "application/json")
+    .withHeaders(CONTENT_TYPE -> "application/json", AUTHORIZATION -> "Bearer token")
     .withBody(Json.parse("{}"))
+
+  override def applicationBuilder(): GuiceApplicationBuilder =
+    super
+      .applicationBuilder()
+      .configure(
+        "microservice.services.auth.port"        -> server.port(),
+        "microservice.services.trusts-auth.port" -> server.port()
+      )
 
   class Harness(authAction: IdentifierAction) {
     def onPageLoad(): Action[JsValue] = authAction.apply(cc.parsers.json)(_ => Results.Ok)
   }
 
-  private def authRetrievals(affinityGroup: AffinityGroup): Future[Some[String] ~ Some[AffinityGroup]] =
-    Future.successful(new ~(Some("id"), Some(affinityGroup)))
+  private def stubAuthorise(retrievals: JsValue): Unit =
+    server.stubFor(post(urlEqualTo(authorisePath)).willReturn(okJson(Json.stringify(retrievals))))
 
-  private def actionToTest(
-    identifier: String,
-    trustAuthService: AuthenticationService,
-    authConnector: AuthConnector
-  ): AuthenticatedIdentifierAction =
-    new AuthenticatedIdentifierAction(identifier, trustAuthService, authConnector)(using
-      injector.instanceOf[BodyParsers.Default],
-      ExecutionContext.Implicits.global
+  private def stubAuthoriseFailure(reason: String): Unit =
+    server.stubFor(
+      post(urlEqualTo(authorisePath))
+        .willReturn(aResponse().withStatus(UNAUTHORIZED).withHeader("WWW-Authenticate", s"""MDTP detail="$reason""""))
     )
+
+  private def authRetrievals(affinityGroup: AffinityGroup): JsValue =
+    Json.obj("internalId" -> "id", "affinityGroup" -> affinityGroup.toString)
+
+  private def stubTrustAuth(identifier: String, response: JsValue): Unit =
+    stubForGet(s"/trusts-auth/authorised/$identifier", OK, Json.stringify(response))
+
+  private def actionToTest(identifier: String): AuthenticatedIdentifierAction =
+    new AuthenticatedIdentifierAction(
+      identifier,
+      injector.instanceOf[AuthenticationService],
+      injector.instanceOf[AuthConnector]
+    )(using
+      injector.instanceOf[BodyParsers.Default],
+      ExecutionContext.global
+    )
+
+  private def statusFor(identifier: String): Int =
+    status(new Harness(actionToTest(identifier)).onPageLoad()(fakeRequest))
 
   "Auth Action" when {
 
     "the user hasn't logged in" must {
 
       "return unauthorised" in {
+        stubAuthoriseFailure("MissingBearerToken")
 
-        val authAction =
-          actionToTest("1234567890", mockAuthService, new FakeFailingAuthConnector(new MissingBearerToken))
-        val controller = new Harness(authAction)
-        val result     = controller.onPageLoad()(fakeRequest)
+        statusFor("1234567890") mustBe UNAUTHORIZED
 
-        status(result) mustBe UNAUTHORIZED
+        server.verify(1, postRequestedFor(urlEqualTo(authorisePath)))
       }
     }
 
     "the user's session has expired" must {
 
       "return unauthorised" in {
+        stubAuthoriseFailure("BearerTokenExpired")
 
-        val authAction =
-          actionToTest("1234567890", mockAuthService, new FakeFailingAuthConnector(new BearerTokenExpired))
-        val controller = new Harness(authAction)
-        val result     = controller.onPageLoad()(fakeRequest)
+        statusFor("1234567890") mustBe UNAUTHORIZED
 
-        status(result) mustBe UNAUTHORIZED
+        server.verify(1, postRequestedFor(urlEqualTo(authorisePath)))
       }
     }
 
     "org user requests a PDF for UTR/URN that they're authenticated to see" must {
 
       "continue with the request" in {
+        stubAuthorise(authRetrievals(AffinityGroup.Organisation))
+        stubTrustAuth("2647384758", Json.obj("authorised" -> true))
 
-        when(mockAuthConnector.authorise(any(), any[Retrieval[RetrievalType]]())(using any(), any()))
-          .thenReturn(authRetrievals(AffinityGroup.Organisation))
+        statusFor("2647384758") mustBe OK
 
-        when(mockAuthService.authenticateForIdentifier[JsValue](any())(using any(), any()))
-          .thenReturn(Future.successful(Right(fakeRequest)))
-
-        val action     = actionToTest("2647384758", mockAuthService, mockAuthConnector)
-        val controller = new Harness(action)
-        val result     = controller.onPageLoad()(fakeRequest)
-
-        status(result) mustBe OK
+        server.verify(1, getRequestedFor(urlEqualTo("/trusts-auth/authorised/2647384758")))
       }
-
     }
 
     "agent user requests a PDF that they are authenticated to see" must {
 
       "continue with the request" in {
+        stubAuthorise(authRetrievals(AffinityGroup.Agent))
+        stubTrustAuth("XTTRUST80837546", Json.obj("authorised" -> true))
 
-        when(mockAuthConnector.authorise(any(), any[Retrieval[RetrievalType]]())(using any(), any()))
-          .thenReturn(authRetrievals(AffinityGroup.Agent))
-
-        when(mockAuthService.authenticateForIdentifier[JsValue](any())(using any(), any()))
-          .thenReturn(Future.successful(Right(fakeRequest)))
-
-        val action     = actionToTest("XTTRUST80837546", mockAuthService, mockAuthConnector)
-        val controller = new Harness(action)
-        val result     = controller.onPageLoad()(fakeRequest)
-
-        status(result) mustBe OK
+        statusFor("XTTRUST80837546") mustBe OK
       }
-
     }
 
     "org user requests a PDF for UTR/URN that does not match their enrolment" must {
 
       "return unauthorised" in {
+        stubAuthorise(authRetrievals(AffinityGroup.Organisation))
+        stubTrustAuth("XTTRUST80837546", Json.obj("redirectUrl" -> "redirect-url"))
 
-        when(mockAuthConnector.authorise(any(), any[Retrieval[RetrievalType]]())(using any(), any()))
-          .thenReturn(authRetrievals(AffinityGroup.Organisation))
-
-        when(mockAuthService.authenticateForIdentifier[JsValue](any())(using any(), any()))
-          .thenReturn(Future.successful(Left(Unauthorized)))
-
-        val action     = actionToTest("XTTRUST80837546", mockAuthService, mockAuthConnector)
-        val controller = new Harness(action)
-        val result     = controller.onPageLoad()(fakeRequest)
-
-        status(result) mustBe UNAUTHORIZED
+        statusFor("XTTRUST80837546") mustBe UNAUTHORIZED
       }
-
     }
 
     "agent org user requests a PDF for UTR/URN that does not match their enrolment" must {
 
       "return unauthorised" in {
+        stubAuthorise(authRetrievals(AffinityGroup.Agent))
+        stubTrustAuth("0043748273", Json.obj("redirectUrl" -> "redirect-url"))
 
-        when(mockAuthConnector.authorise(any(), any[Retrieval[RetrievalType]]())(using any(), any()))
-          .thenReturn(authRetrievals(AffinityGroup.Agent))
-
-        when(mockAuthService.authenticateForIdentifier[JsValue](any())(using any(), any()))
-          .thenReturn(Future.successful(Left(Unauthorized)))
-
-        val action     = actionToTest("0043748273", mockAuthService, mockAuthConnector)
-        val controller = new Harness(action)
-        val result     = controller.onPageLoad()(fakeRequest)
-
-        status(result) mustBe UNAUTHORIZED
+        statusFor("0043748273") mustBe UNAUTHORIZED
       }
-
     }
 
     "user requests a PDF for UTR/URN that is not a valid identifier" must {
 
-      "return internal server error" in {
+      "return unauthorised without calling auth" in {
+        stubAuthorise(authRetrievals(AffinityGroup.Organisation))
 
-        when(mockAuthConnector.authorise(any(), any[Retrieval[RetrievalType]]())(using any(), any()))
-          .thenReturn(authRetrievals(AffinityGroup.Organisation))
+        statusFor("84759873598738597397598") mustBe UNAUTHORIZED
 
-        val action     = actionToTest("84759873598738597397598", mockAuthService, mockAuthConnector)
-        val controller = new Harness(action)
-        val result     = controller.onPageLoad()(fakeRequest)
-
-        status(result) mustBe UNAUTHORIZED
+        server.verify(0, postRequestedFor(urlEqualTo(authorisePath)))
       }
-
     }
 
     "when enrolment details are missing (insufficient enrolment)" must {
 
       "return unauthorised" in {
+        stubAuthorise(Json.obj())
 
-        val noneAuthRetrievals: Future[Option[String] ~ Option[AffinityGroup]] =
-          Future.successful(new ~(None, None))
+        statusFor("1234567890") mustBe UNAUTHORIZED
 
-        when(mockAuthConnector.authorise(any(), any[Retrieval[RetrievalType]]())(using any(), any()))
-          .thenReturn(noneAuthRetrievals)
-
-        val action     = actionToTest("1234567890", mockAuthService, mockAuthConnector)
-        val controller = new Harness(action)
-        val result     = controller.onPageLoad()(fakeRequest)
-
-        status(result) mustBe UNAUTHORIZED
+        server.verify(0, getRequestedFor(urlPathMatching("/trusts-auth/.*")))
       }
     }
-
   }
-
-}
-
-class FakeFailingAuthConnector @Inject() (exceptionToReturn: Throwable) extends AuthConnector {
-
-  override def authorise[A](predicate: Predicate, retrieval: Retrieval[A])(using
-    hc: HeaderCarrier,
-    ec: ExecutionContext
-  ): Future[A] =
-    Future.failed(exceptionToReturn)
-
-}
-
-class FakeAuthConnector(stubbedRetrievalResult: Future[?]) extends AuthConnector {
-
-  override def authorise[A](predicate: Predicate, retrieval: Retrieval[A])(using
-    hc: HeaderCarrier,
-    ec: ExecutionContext
-  ): Future[A] =
-    stubbedRetrievalResult.map(_.asInstanceOf[A])
 
 }

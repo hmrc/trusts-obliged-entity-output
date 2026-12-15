@@ -17,33 +17,36 @@
 package controllers
 
 import base.SpecBase
-import org.mockito.ArgumentMatchers.any
-import org.mockito.Mockito.{mock, when}
+import models.NrsLock
+import org.mongodb.scala.SingleObservableFuture
+import org.mongodb.scala.bson.BsonDocument
+import org.scalatest.BeforeAndAfterEach
 import play.api.http.Status.OK
-import play.api.inject.bind
 import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.libs.json.JsBoolean
 import play.api.mvc.Result
 import play.api.test.FakeRequest
-import play.api.test.Helpers.{contentAsJson, defaultAwaitTimeout, status}
+import play.api.test.Helpers.{await, contentAsJson, defaultAwaitTimeout, status}
 import repositories.NrsLockRepository
+import uk.gov.hmrc.mongo.test.MongoSupport
 
 import scala.concurrent.Future
 
-class NrsLockControllerSpec extends SpecBase {
-
-  private val nrsLockRepository: NrsLockRepository = mock(classOf[NrsLockRepository])
+class NrsLockControllerSpec extends SpecBase, MongoSupport, BeforeAndAfterEach {
 
   override def applicationBuilder(): GuiceApplicationBuilder =
-    super
-      .applicationBuilder()
-      .overrides(
-        bind[NrsLockRepository].toInstance(nrsLockRepository)
-      )
+    super.applicationBuilder().configure("mongodb.uri" -> mongoUri)
 
   private val identifier: String = "1234567890"
+  private val internalId: String = "internalId"
 
   private val controller: NrsLockController = injector.instanceOf[NrsLockController]
+  private val repository: NrsLockRepository = injector.instanceOf[NrsLockRepository]
+
+  override def beforeEach(): Unit = {
+    super.beforeEach()
+    await(repository.collection.deleteMany(BsonDocument()).toFuture())
+  }
 
   "NrsLockController" when {
     ".getLockStatus" when {
@@ -51,7 +54,7 @@ class NrsLockControllerSpec extends SpecBase {
       "locked" must {
         "return true" in {
 
-          when(nrsLockRepository.getLock(any(), any())).thenReturn(Future.successful(true))
+          await(repository.setLock(NrsLock.build(internalId, identifier, locked = true)))
 
           val result: Future[Result] = controller.getLockStatus(identifier)(FakeRequest())
 
@@ -64,7 +67,7 @@ class NrsLockControllerSpec extends SpecBase {
       "unlocked" must {
         "return false" in {
 
-          when(nrsLockRepository.getLock(any(), any())).thenReturn(Future.successful(false))
+          await(repository.setLock(NrsLock.build(internalId, identifier, locked = false)))
 
           val result: Future[Result] = controller.getLockStatus(identifier)(FakeRequest())
 
@@ -76,8 +79,6 @@ class NrsLockControllerSpec extends SpecBase {
 
       "no lock" must {
         "return false" in {
-
-          when(nrsLockRepository.getLock(any(), any())).thenReturn(Future.successful(false))
 
           val result: Future[Result] = controller.getLockStatus(identifier)(FakeRequest())
 

@@ -46,7 +46,7 @@ class PdfController @Inject() (
   auditService: AuditService,
   validationService: ValidationService
 )(using ec: ExecutionContext)
-    extends BackendController(cc) with Logging {
+    extends BackendController(cc), Logging {
 
   def getPdf(identifier: String): Action[AnyContent] = identifierAction(identifier).async { request =>
     given IdentifierRequest[AnyContent] = request

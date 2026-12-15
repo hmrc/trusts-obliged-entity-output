@@ -16,16 +16,16 @@
 
 package services
 
-import play.api.http.HeaderNames.*
+import models.FileDetails
 import models.auditing.*
 import models.requests.IdentifierRequest
+import play.api.http.HeaderNames.*
 import play.api.libs.json.JsValue
 import play.api.mvc.AnyContent
 import uk.gov.hmrc.http.HeaderCarrier
 import uk.gov.hmrc.play.audit.http.connector.AuditConnector
-import javax.inject.Inject
-import models.FileDetails
 
+import javax.inject.Inject
 import scala.concurrent.ExecutionContext
 
 class AuditService @Inject() (auditConnector: AuditConnector, localDateTimeService: LocalDateTimeService)(using

@@ -22,9 +22,9 @@ import helpers.JsonHelper.getJsonValueFromFile
 import play.api.Logging
 import play.api.libs.json.JsValue
 import services.ValidationService
-import utils.NRSJsonBridge.{RichJsObject, arrPathsToUppercase, objPathsToUppercase, trusteesPath}
+import utils.NRSJsonBridge.{arrPathsToUppercase, objPathsToUppercase, transformForNRS, trusteesPath}
 
-class NRSJsonBridgeSpec extends ConnectorSpecHelper with Logging {
+class NRSJsonBridgeSpec extends ConnectorSpecHelper, Logging {
 
   private val hipJson: JsValue = getJsonValueFromFile("valid-hip-with-lowercase-name-fields.json")
 
@@ -40,7 +40,7 @@ class NRSJsonBridgeSpec extends ConnectorSpecHelper with Logging {
     "supplied json file " must {
       "contain all fields we need to uppercase" in
         (trusteesPath ++ arrPathsToUppercase ++ objPathsToUppercase).map { path =>
-          assert(hipJson.validateOpt(path.json.pick).get.nonEmpty)
+          assert(hipJson.validateOpt(using path.json.pick).get.nonEmpty)
         }
     }
 

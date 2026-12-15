@@ -17,35 +17,40 @@
 package service
 
 import base.SpecBase
-import org.mockito.Mockito.{mock, reset, when}
 import services.LocalDateTimeService
 
 import java.time.LocalDateTime
 
 class LocalDateTimeServiceSpec extends SpecBase {
 
-  private val localDateTimeService: LocalDateTimeService = mock(classOf[LocalDateTimeService])
+  private def localDateTimeService(fixed: LocalDateTime): LocalDateTimeService = new LocalDateTimeService {
+    override def now: LocalDateTime = fixed
+  }
 
   "LocalDateTimeService" when {
+
+    ".now" must {
+
+      "return the current time" in {
+
+        val before = LocalDateTime.now
+        val now    = new LocalDateTimeService().now
+
+        now.isBefore(before)           mustBe false
+        now.isAfter(LocalDateTime.now) mustBe false
+      }
+    }
 
     ".nowFormatted" when {
 
       "am" in {
 
-        reset(localDateTimeService)
-        when(localDateTimeService.now).thenReturn(LocalDateTime.of(1996, 2, 3, 9, 15, 30))
-        when(localDateTimeService.nowFormatted).thenCallRealMethod()
-
-        localDateTimeService.nowFormatted mustEqual "1996-02-03--09-15-30"
+        localDateTimeService(LocalDateTime.of(1996, 2, 3, 9, 15, 30)).nowFormatted mustEqual "1996-02-03--09-15-30"
       }
 
       "pm" in {
 
-        reset(localDateTimeService)
-        when(localDateTimeService.now).thenReturn(LocalDateTime.of(1996, 2, 3, 17, 15, 30))
-        when(localDateTimeService.nowFormatted).thenCallRealMethod()
-
-        localDateTimeService.nowFormatted mustEqual "1996-02-03--17-15-30"
+        localDateTimeService(LocalDateTime.of(1996, 2, 3, 17, 15, 30)).nowFormatted mustEqual "1996-02-03--17-15-30"
       }
     }
   }
